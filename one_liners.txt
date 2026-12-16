@@ -59,6 +59,9 @@ ansible -i ./inventory.ini clients -a "command -v fio; command -v elbencho; fio 
 # 2. LAB — client polish + VAST NFS driver (site.yml)
 # =============================================================================
 
+# Shared SSH mesh (any client can SSH to any other; training / clustering)
+ansible-playbook -i ./inventory.ini site.yml --tags ssh_mesh
+
 ansible-playbook -i ./inventory.ini site.yml --tags client
 ansible-playbook -i ./inventory.ini site.yml --tags git_tools
 # Driver only (no mount). Mount helpers are opt-in on the same role.

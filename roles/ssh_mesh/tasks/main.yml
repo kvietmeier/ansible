@@ -1,0 +1,257 @@
+# =============================================================================
+# ssh_mesh — shared SSH identity + known_hosts for a Linux client fleet
+#
+# Training labs and clustering prep: one key on the controller, same ~/.ssh
+# material on every node, node-to-node BatchMode SSH.
+#
+# Tags: ssh_mesh
+# =============================================================================
+---
+- name: Resolve mesh user home
+  ansible.builtin.set_fact:
+    ssh_mesh_home: "/home/{{ ssh_mesh_user }}"
+    ssh_mesh_ssh_dir: "/home/{{ ssh_mesh_user }}/.ssh"
+  tags: [ssh_mesh]
+
+- name: Build known_hosts scan targets from inventory
+  ansible.builtin.set_fact:
+    ssh_mesh_scan_targets: >-
+      {{
+        (
+          groups[ssh_mesh_inventory_group]
+          | map('extract', hostvars, 'ansible_host')
+          | list
+          + groups[ssh_mesh_inventory_group]
+          + (ssh_mesh_extra_hosts | default([]))
+        )
+        | unique
+        | select('defined')
+        | reject('equalto', '')
+        | reject('equalto', None)
+        | list
+      }}
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Ensure mesh key directory on the controller
+  ansible.builtin.file:
+    path: "{{ ssh_mesh_key_dir }}"
+    state: directory
+    mode: "0700"
+  become: false
+  delegate_to: localhost
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Remove existing mesh key when rotation is requested
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - "{{ ssh_mesh_key_path }}"
+    - "{{ ssh_mesh_key_path }}.pub"
+  when: ssh_mesh_force_new_key | bool
+  become: false
+  delegate_to: localhost
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Generate mesh SSH key on the controller (lab user, not root)
+  ansible.builtin.command:
+    argv:
+      - ssh-keygen
+      - -t
+      - rsa
+      - -b
+      - "4096"
+      - -C
+      - "{{ ssh_mesh_key_comment }}"
+      - -N
+      - ""
+      - -f
+      - "{{ ssh_mesh_key_path }}"
+    creates: "{{ ssh_mesh_key_path }}"
+  become: false
+  delegate_to: localhost
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Ensure mesh user exists
+  ansible.builtin.user:
+    name: "{{ ssh_mesh_user }}"
+    state: present
+    shell: /bin/bash
+    create_home: true
+  tags: [ssh_mesh]
+
+- name: Ensure mesh user .ssh directory
+  ansible.builtin.file:
+    path: "{{ ssh_mesh_ssh_dir }}"
+    state: directory
+    owner: "{{ ssh_mesh_user }}"
+    group: "{{ ssh_mesh_user }}"
+    mode: "0700"
+  tags: [ssh_mesh]
+
+- name: Install mesh private key on every node
+  ansible.builtin.copy:
+    src: "{{ ssh_mesh_key_path }}"
+    dest: "{{ ssh_mesh_ssh_dir }}/id_rsa"
+    owner: "{{ ssh_mesh_user }}"
+    group: "{{ ssh_mesh_user }}"
+    mode: "0600"
+  tags: [ssh_mesh]
+
+- name: Install mesh public key on every node
+  ansible.builtin.copy:
+    src: "{{ ssh_mesh_key_path }}.pub"
+    dest: "{{ ssh_mesh_ssh_dir }}/id_rsa.pub"
+    owner: "{{ ssh_mesh_user }}"
+    group: "{{ ssh_mesh_user }}"
+    mode: "0644"
+  tags: [ssh_mesh]
+
+- name: Authorize mesh public key for the lab user
+  ansible.builtin.authorized_key:
+    user: "{{ ssh_mesh_user }}"
+    key: "{{ lookup('file', ssh_mesh_key_path + '.pub') }}"
+    state: present
+    exclusive: false
+  tags: [ssh_mesh]
+
+- name: Scan SSH host keys from the controller
+  ansible.builtin.command:
+    argv:
+      - ssh-keyscan
+      - -H
+      - -T
+      - "2"
+      - "{{ item }}"
+  loop: "{{ ssh_mesh_scan_targets }}"
+  register: ssh_mesh_keyscan
+  changed_when: false
+  failed_when: false
+  become: false
+  delegate_to: localhost
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Assemble known_hosts content
+  ansible.builtin.set_fact:
+    ssh_mesh_known_hosts: >-
+      {{
+        ssh_mesh_keyscan.results
+        | map(attribute='stdout')
+        | select('string')
+        | reject('equalto', '')
+        | list
+        | join('\n')
+      }}
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Warn if ssh-keyscan returned nothing
+  ansible.builtin.debug:
+    msg: >-
+      WARN: ssh-keyscan produced no host keys. Node-to-node SSH may prompt
+      or fail host verification. Check ssh_mesh_scan_targets and reachability
+      from the controller.
+  when: (ssh_mesh_known_hosts | default('') | trim | length) == 0
+  run_once: true
+  tags: [ssh_mesh]
+
+- name: Install known_hosts on every node
+  ansible.builtin.copy:
+    dest: "{{ ssh_mesh_ssh_dir }}/known_hosts"
+    content: "{{ ssh_mesh_known_hosts | trim }}\n"
+    owner: "{{ ssh_mesh_user }}"
+    group: "{{ ssh_mesh_user }}"
+    mode: "0600"
+  when: (ssh_mesh_known_hosts | default('') | trim | length) > 0
+  tags: [ssh_mesh]
+
+- name: Verify SSH directory ownership and modes
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: "{{ ssh_mesh_user }}"
+    group: "{{ ssh_mesh_user }}"
+    mode: "{{ item.mode }}"
+    state: file
+  loop:
+    - path: "{{ ssh_mesh_ssh_dir }}/id_rsa"
+      mode: "0600"
+    - path: "{{ ssh_mesh_ssh_dir }}/authorized_keys"
+      mode: "0600"
+  loop_control:
+    label: "{{ item.path }}"
+  tags: [ssh_mesh]
+
+- name: Report mesh key ownership
+  ansible.builtin.command:
+    argv:
+      - stat
+      - -c
+      - "%U:%G %a %n"
+      - "{{ ssh_mesh_ssh_dir }}"
+      - "{{ ssh_mesh_ssh_dir }}/id_rsa"
+  register: ssh_mesh_stat
+  changed_when: false
+  tags: [ssh_mesh]
+
+- name: Show mesh key ownership
+  ansible.builtin.debug:
+    msg: "{{ ssh_mesh_stat.stdout_lines }}"
+  tags: [ssh_mesh]
+
+- name: Verify hostname (controller to node)
+  ansible.builtin.command:
+    argv:
+      - hostname
+      - -s
+  register: ssh_mesh_hostname
+  changed_when: false
+  tags: [ssh_mesh]
+
+- name: Verify node-to-node SSH in BatchMode
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - ConnectTimeout=5
+      - -o
+      - LogLevel=ERROR
+      - "{{ hostvars[item].ansible_host | default(item) }}"
+      - hostname
+      - -s
+  become: true
+  become_user: "{{ ssh_mesh_user }}"
+  loop: "{{ groups[ssh_mesh_inventory_group] }}"
+  loop_control:
+    label: "{{ item }} ({{ hostvars[item].ansible_host | default(item) }})"
+  register: ssh_mesh_n2n
+  changed_when: false
+  failed_when: false
+  when: ssh_mesh_verify | bool
+  tags: [ssh_mesh]
+
+- name: Fail if any node-to-node SSH check failed
+  ansible.builtin.fail:
+    msg: >-
+      Node-to-node SSH failed from {{ inventory_hostname }}:
+      {{
+        ssh_mesh_n2n.results
+        | default([])
+        | selectattr('rc', 'defined')
+        | selectattr('rc', 'ne', 0)
+        | map(attribute='item')
+        | list
+      }}
+  when:
+    - ssh_mesh_verify | bool
+    - ssh_mesh_n2n is defined
+    - ssh_mesh_n2n.results | default([]) | selectattr('rc', 'defined') | selectattr('rc', 'ne', 0) | list | length > 0
+  tags: [ssh_mesh]

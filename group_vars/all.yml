@@ -28,6 +28,12 @@ tools_repos:
     version: main
 
 # -----------------------------------------------------------------------------
+# SSH MESH (roles/ssh_mesh) — training labs / Linux clustering
+# -----------------------------------------------------------------------------
+# Extra known_hosts targets (second NIC). Do not add BMC/IPMI addresses.
+# ssh_mesh_extra_hosts: []
+
+# -----------------------------------------------------------------------------
 # LAB ARCHITECTURE TOGGLES
 # -----------------------------------------------------------------------------
 # Set to 'true' to provision /mount/vast/strata01 through strata10

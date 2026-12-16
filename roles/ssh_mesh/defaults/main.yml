@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+# defaults file for roles/ssh_mesh
+#
+# Shared SSH identity across a Linux client fleet so any node can SSH to any
+# other. For training labs and Linux clustering (k8s, MPI, Trino, etc.).
+# Override with -e, inventory, or group_vars.
+---
+# Lab SSH user on the clients (cloud-init / bootstrap default is strata)
+ssh_mesh_user: "{{ base_user | default('strata') }}"
+
+# Inventory group that is the mesh
+ssh_mesh_inventory_group: clients
+
+# Comment baked into the generated public key
+ssh_mesh_key_comment: "lab-mesh@example.com"
+
+# Key lives on the Ansible controller, then is copied to every node.
+# Private key is gitignored (see repo .gitignore).
+ssh_mesh_key_dir: "{{ inventory_dir }}/files/ssh_mesh"
+ssh_mesh_key_path: "{{ ssh_mesh_key_dir }}/id_rsa"
+
+# Generate once, reuse. Set true to rotate (re-copy to every host).
+ssh_mesh_force_new_key: false
+
+# Extra IPs/names for known_hosts (second NIC / other fabric). Empty for a
+# typical single-interface cloud lab. Do not add BMC/IPMI addresses.
+# Example: ["192.168.10.11", "192.168.10.12"]
+ssh_mesh_extra_hosts: []
+
+# Verify BatchMode SSH from every node to every mesh IP
+ssh_mesh_verify: true

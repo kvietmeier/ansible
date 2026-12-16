@@ -25,7 +25,7 @@ elbencho    →  multi-client benchmark examples (manual)
 |-------|------|----------------|
 | **Terraform + cloud-init** | VM, packages, fio/elbencho **binaries**, initial `~/tools` clone | Run I/O |
 | **bootstrap** | Same day-0 via Ansible (OOB / CI); NFS driver **prep** + install stub | Install VAST NFS driver |
-| **ansible** (`vast_client` / `vast_nfs`) | Lab users, `/mount/vast`, VAST NFS driver install, elbencho **examples** | Replace cloud-init when TF owns birth |
+| **ansible** (`vast_client` / `vast_nfs` / `ssh_mesh`) | Lab users, `/mount/vast`, VAST NFS driver, SSH mesh for training/clustering, elbencho **examples** | Replace cloud-init when TF owns birth |
 | **sys-perf-tools** | fio jobfiles (`fio-jobs/`) for smoke / baseline demos | Fleet config |
 | **system-tools** | Shell env / host helpers | Bench orchestration |
 
@@ -42,6 +42,7 @@ it graduates into a role (and may keep a thin playbook as the entrypoint).
 ### Use cases
 
 - Day-0 bootstrap for OOB / CI VMs (`bootstrap`) — same end state as cloud-init
+- Shared SSH mesh for training labs and Linux clustering (`ssh_mesh`)
 - Lab/training client polish (`vast_client`)
 - VAST NFS driver install (`vast_nfs`)
 - Multi-client benchmark platform examples (`playbooks/elbencho.yml`)
@@ -74,6 +75,8 @@ ansible-playbook -i inventory.ini site.yml --tags bootstrap
 
 # After bootstrap or cloud-init — client polish + driver:
 ansible-playbook -i inventory.ini site.yml --tags client,install_driver
+# optional node-to-node SSH mesh (training / clustering):
+ansible-playbook -i inventory.ini site.yml --tags ssh_mesh
 # optional live mount:
 ansible-playbook -i inventory.ini site.yml --tags mountprep
 # or: --tags mount_now -e 'view_path=nfs_01 dns_alias=sharespool dns_domain=example'
@@ -89,6 +92,7 @@ Default hostnames from TF examples: `kv-copper`, `kv-lead`, `kv-zinc`, `kv-moly`
 ├── playbooks/                # Concept / get-started work (graduate → roles)
 ├── roles/
 │   ├── bootstrap/            # Day-0 — cloud-init parity for OOB/CI; NFS prep stub
+│   ├── ssh_mesh/             # Shared SSH mesh for training labs / clustering
 │   ├── vast_client/          # Mature — users, mounts, S3 cfg, ~/tools clones
 │   ├── vast_nfs/             # Mature — VAST NFS kernel driver (+ opt-in mountprep)
 │   ├── elbencho/             # Docs + script mirror (orchestration → playbooks/)
@@ -124,6 +128,7 @@ All VAST client mounts: **`/mount/vast`** (never `/mnt/vast`).
 | Name | Status | Purpose |
 |------|--------|---------|
 | `bootstrap` | Mature | Day-0 packages/user/tools/bench; NFS driver prep (install stub → `vast_nfs`) |
+| `ssh_mesh` | Mature | Shared SSH identity + known_hosts so any client can SSH to any other |
 | `vast_client` | Mature | Lab users, mount dirs, refresh `~/tools/{sys-perf-tools,system-tools}` |
 | `vast_nfs` | Mature | Build/install VAST NFS driver |
 | `playbooks/elbencho.yml` | Concept → platform example | Mount, elbencho service, copy example scripts |
@@ -139,6 +144,9 @@ ansible-playbook -i inventory.ini site.yml --tags client,install_driver
 
 # Client polish only
 ansible-playbook -i inventory.ini site.yml --tags client
+
+# Shared SSH mesh (training labs / Linux clustering)
+ansible-playbook -i inventory.ini site.yml --tags ssh_mesh
 
 # Driver only (prereqs roll over if bootstrap already ran them)
 ansible-playbook -i inventory.ini site.yml --tags install_driver

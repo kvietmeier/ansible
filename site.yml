@@ -7,6 +7,8 @@
 #     https://github.com/kvietmeier/Terraform (aws|gcp|azure .../multi_vm)
 #     bootstrap               → same day-0 path via Ansible (OOB / CI VMs);
 #                               idempotent with cloud-init; NFS driver prep only
+#     ssh_mesh                → shared SSH so any client can SSH to any other
+#                               (training labs / Linux clustering prep)
 #     vast_client             → users, /mount/vast dirs, S3 cfg, refresh tools
 #     vast_nfs                → VAST NFS kernel driver (standalone install)
 #       --tags install_driver → build/install/verify (no mount)
@@ -23,6 +25,9 @@
   roles:
     - role: bootstrap
       tags: ['never', 'bootstrap']
+
+    - role: ssh_mesh
+      tags: ['never', 'ssh_mesh']
 
     - role: vast_client
       tags: ['never', 'base', 'client']

@@ -101,3 +101,7 @@ README.txt
 # Cursor local agent rules/settings — keep out of the public tree
 .cursor/
 
+# Shared SSH mesh private/public keys generated on the controller
+files/ssh_mesh/id_rsa
+files/ssh_mesh/id_rsa.pub
+
