@@ -82,7 +82,7 @@ ansible-playbook -i inventory.ini site.yml --tags mountprep
 # or: --tags mount_now -e 'view_path=nfs_01 dns_alias=sharespool dns_domain=example'
 ```
 
-Default hostnames from TF examples: `kv-copper`, `kv-lead`, `kv-zinc`, `kv-moly`, `kv-silver`, `kv-gold` (`vm_name_prefix = "kv-"` + `vm_names` list).
+Default hostnames from TF examples: `kv-copper` … `kv-gneiss` (`vm_name_prefix = "kv-"` + `vm_names` list).
 
 ### Repository structure
 
