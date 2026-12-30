@@ -1,0 +1,5 @@
+[profile vast]
+region = us-east-1
+endpoint_url = {{ 'https' if s3_use_https | bool else 'http' }}://{{ s3_endpoint }}
+s3 =
+    addressing_style = path

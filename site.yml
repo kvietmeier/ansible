@@ -3,18 +3,16 @@
 #   Top-level playbook for VAST lab clients
 #
 #   Boundaries:
-#     cloud-init / Terraform multi_vm → binaries + strata user + ~/tools (no I/O)
-#     https://github.com/kvietmeier/Terraform (aws|gcp|azure .../multi_vm)
-#     bootstrap               → same day-0 path via Ansible (OOB / CI VMs);
-#                               idempotent with cloud-init; NFS driver prep only
-#     ssh_mesh                → shared SSH so any client can SSH to any other
-#                               (training labs / Linux clustering prep)
-#     vast_client             → users, /mount/vast dirs, S3 cfg, refresh tools
-#     vast_nfs                → VAST NFS kernel driver (standalone install)
+#     cloud-init / bootstrap → initial installation and configuration to create
+#                              turn-key lab clients (one operator)
+#     vast_client            → baseline training/benchmarking/testing platform
+#                              (NFS+S3 utils, /mount/vast + /lab stubs, env)
+#     lab_users              → optional overlay for multi-user lab/training
+#     ssh_mesh               → shared SSH so any client can SSH to any other
+#     vast_nfs               → VAST NFS kernel driver
 #       --tags install_driver → build/install/verify (no mount)
 #       --tags mountprep|mount_now → opt-in mount helpers
-#     playbooks/elbencho.yml  → multi-client benchmark platform examples (manual)
-#     sys-perf-tools/fio-jobs → fio demo / smoke / baseline (manual on host)
+#     playbooks/elbencho.yml → multi-client benchmark platform examples (manual)
 #
 #   Created By:   Karl Vietmeier
 #
@@ -31,6 +29,9 @@
 
     - role: vast_client
       tags: ['never', 'base', 'client']
+
+    - role: lab_users
+      tags: ['never', 'lab_users']
 
     - role: vast_nfs
       tags: ['never', 'install_driver']

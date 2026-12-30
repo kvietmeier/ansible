@@ -1,0 +1,31 @@
+#SPDX-License-Identifier: MIT-0
+# Optional overlay for multi-user lab/training on top of vast_client.
+---
+# Student accounts: <student_prefix>01 .. <student_prefix><num_students>
+student_prefix: lab
+num_students: 10
+
+# Passwordless sudo for students when true
+lab_users_sudo: true
+
+# REQUIRED — set via -e or group_vars. Public key authorized for every student.
+# Example: lab_users_lab_key: "ssh-ed25519 AAAA... instructor@lab"
+lab_users_lab_key: ""
+
+# Optional classroom password (empty = key-only). If set, enables PasswordAuthentication.
+lab_users_password: ""
+
+# Env / S3 — align with vast_client
+base_user: strata
+s3_endpoint: s3.example.com
+s3_use_https: false
+include_s3: true
+
+# Shell env from system-tools (cloned by vast_client / bootstrap) — not duplicated in-role
+system_tools_root: "/home/{{ base_user }}/tools/system-tools"
+lab_bashrc_src: "{{ system_tools_root }}/bash_env/server_bashrc_files/bashrc_lab_server.sh"
+lab_dircolors_src: "{{ system_tools_root }}/bash_env/common/dircolors"
+
+# Lab overlay only — az / aws / gcloud / terraform (not vast_client baseline)
+lab_users_install_cloud_clis: true
+cloud_sdks_installer: "{{ system_tools_root }}/install_cloud_sdks_universal.sh"

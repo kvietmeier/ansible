@@ -1,0 +1,10 @@
+# Example s3cmd config for a VAST (or other) S3 endpoint.
+# Copy to ~/.s3cfg and fill in keys + host. Do not put a port on host_*.
+[default]
+access_key = YOUR_ACCESS_KEY
+secret_key = YOUR_SECRET_KEY
+host_base = s3.example.com
+host_bucket = s3.example.com
+use_https = False
+check_ssl_certificate = False
+signature_v2 = False

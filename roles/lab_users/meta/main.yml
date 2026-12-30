@@ -1,0 +1,13 @@
+#SPDX-License-Identifier: MIT-0
+---
+galaxy_info:
+  author: Karl Vietmeier
+  description: Optional multi-user lab/training overlay for vast_client hosts
+  license: Apache-2.0
+  min_ansible_version: "2.14"
+  platforms:
+    - name: Ubuntu
+      versions: [all]
+    - name: EL
+      versions: [all]
+dependencies: []

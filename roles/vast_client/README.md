@@ -1,61 +1,58 @@
 # vast_client
 
-Day-2 polish for VAST lab / cloud test clients. Makes an already-bootstrapped
-VM into a usable lab client: users, mount dirs, shell/S3 config, tool repos.
+Baseline training / benchmarking / testing platform for a lab client.
+After this role, one operator has a configured host for NFS and S3 access
+(VAST or any compatible storage).
 
-**Does not** build fio/elbencho (cloud-init / `lab_bootstrap.sh` does that).
-**Does not** generate I/O.
+Everyone starts from the same environment and tools (system-tools bashrc /
+dircolors, PATH, samples). That keeps lab instructions pasteable. Personal
+shell tweaks are unsupported — change them and you are on your own.
+
+**Does not** compile fio/elbencho (cloud-init / `bootstrap` does that).
+**Does not** install the VAST NFS kernel driver (`vast_nfs`).
+**Does not** create multi-user classrooms — use optional `lab_users`.
 
 ## Boundary
 
 | Layer | Owns |
 |-------|------|
-| Terraform + cloud-init ([multi_vm](https://github.com/kvietmeier/Terraform) stacks) | VM birth, packages, fio/elbencho binaries, initial `~/tools` clone, user `strata` |
-| **vast_client** (this role) | Lab users, `/mount/vast/*` dirs, bashrc, S3 cfg, refresh tool clones |
-| vast_nfs | VAST NFS kernel driver |
-| elbencho playbook | Multi-client benchmark platform examples |
-| sys-perf-tools `fio-jobs/` | Demo / smoke / baseline jobfiles |
+| cloud-init / `bootstrap` | Initial installation and configuration to create turn-key lab clients |
+| **vast_client** (this role) | NFS+S3 client utils, `/mount/vast` + `/lab` stubs, base-user env from **system-tools**, S3/AWS skeletons, `~/samples`, refresh `~/tools` |
+| `lab_users` | Optional overlay for multi-user lab/training (+ cloud CLIs / Terraform) |
+| `vast_nfs` | VAST NFS kernel driver |
 
-## Mount convention
+Shell env is not stored in this role. After `~/tools/system-tools` is
+cloned, bashrc/dircolors come from that repo:
+`bash_env/server_bashrc_files/bashrc_lab_server.sh` and
+`bash_env/common/dircolors`.
 
-All VAST mounts use **`/mount/vast`** (never `/mnt/vast`).
+## Paths
 
 | Path | Role |
 |------|------|
-| `/mount/vast` | NFS/SMB mount root |
-| `/mount/vast/fio` | Default FIO work dir (`sys-perf-tools/fio-jobs`) |
-| `/mount/vast/data`, `gns-*` | Shared lab dirs |
+| `/mount/vast` | NFS/SMB data mount root (+ shared stubs) |
+| `/lab/class` | Pasteable class mount stub |
+| `/lab/tools` | Instructor scripts/docs share root |
+| `~/output` | Empty results dir for base user |
+| `~/samples` | Sample fio / elbencho jobfiles |
 
-## What it does
+## Toggles (standard build = both on)
 
-1. Install `nfs-common` / `rpcbind`
-2. Create numbered lab users (`strata01`…) with passwordless sudo (optional)
-3. Ensure `/mount/vast/...` directories exist
-4. Distribute bashrc, dircolors, SSH keys, `.s3cfg`
-5. Clone **`sys-perf-tools`** + **`system-tools`** → `/home/strata/tools/`
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `include_nfs` | `true` | Install NFS client packages + `/mount/vast` stubs |
+| `include_s3` | `true` | Install awscli/s3cmd + config skeletons |
+| `s3_endpoint` | `s3.example.com` | Placeholder endpoint (path-style) |
 
 ## Usage
 
 ```bash
-# From ansible repo root
 ansible-playbook -i inventory.ini site.yml --tags client
 
-# Tools clone only
-ansible-playbook -i inventory.ini site.yml --tags git_tools
+# Optional multi-user overlay
+ansible-playbook -i inventory.ini site.yml --tags lab_users \
+  -e "lab_users_lab_key='ssh-ed25519 AAAA...'"
 ```
-
-Quick FIO demo after mount (manual):
-
-```bash
-cd ~/tools/sys-perf-tools/fio-jobs
-./quick-smoke.sh /mount/vast/fio
-./runfio.sh -j ./baseline-bs-spectrum.ini -d /mount/vast/fio
-```
-
-## Variables
-
-See `group_vars/all.yml` and `defaults/main.yml` (`base_user`, `tools_repos`,
-`vast_shared_directories`, `create_individual_user_mounts`, …).
 
 ## Author
 

@@ -1,11 +1,18 @@
 #SPDX-License-Identifier: MIT-0
 # defaults file for roles/vast_client
+#
+# Baseline training / benchmarking / testing platform for a lab client.
+# Overridden by group_vars/all.yml when present.
 ---
-# Overridden by group_vars/all.yml in this repo; kept here for standalone use.
 base_user: strata
-user_prefix: strata
-num_user: '10'
-create_individual_user_mounts: false
+
+# Standard build: NFS + S3 client utilities (escape hatch only)
+include_nfs: true
+include_s3: true
+
+# S3 / AWS CLI placeholders — replace per lab (no real endpoints or keys in git)
+s3_endpoint: s3.example.com
+s3_use_https: false
 
 tools_repos:
   - name: sys-perf-tools
@@ -15,8 +22,35 @@ tools_repos:
     url: "https://github.com/kvietmeier/system-tools.git"
     version: main
 
+# Shell env pulled from system-tools (common repo) after clone — do not duplicate in-role
+system_tools_root: "/home/{{ base_user }}/tools/system-tools"
+lab_bashrc_src: "{{ system_tools_root }}/bash_env/server_bashrc_files/bashrc_lab_server.sh"
+lab_dircolors_src: "{{ system_tools_root }}/bash_env/common/dircolors"
+
+# Convention: VAST / shared storage mounts live under /mount/vast (never /mnt/vast).
 vast_shared_directories:
   - /mount/vast/gns-dst
   - /mount/vast/gns-src
   - /mount/vast/data
   - /mount/vast/fio
+
+# Training path stubs (local dirs; /lab/class is the pasteable mount stub)
+lab_directories:
+  - /lab/class
+  - /lab/tools
+
+vast_client_packages_ubuntu_nfs:
+  - nfs-common
+  - rpcbind
+
+vast_client_packages_redhat_nfs:
+  - nfs-utils
+  - rpcbind
+
+vast_client_packages_ubuntu_s3:
+  - awscli
+  - s3cmd
+
+vast_client_packages_redhat_s3:
+  - awscli
+  - s3cmd

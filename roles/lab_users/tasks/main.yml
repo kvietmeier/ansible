@@ -1,0 +1,293 @@
+#SPDX-License-Identifier: MIT-0
+# Optional multi-user lab/training overlay.
+# Requires day-0 (cloud-init/bootstrap) + vast_client baseline on the host.
+---
+- name: Require lab_users_lab_key
+  ansible.builtin.assert:
+    that:
+      - lab_users_lab_key is defined
+      - lab_users_lab_key | length > 0
+    fail_msg: >-
+      lab_users_lab_key is required. Set the shared student public key via
+      -e lab_users_lab_key='ssh-ed25519 AAAA...' or group_vars. See roles/lab_users/README.md.
+  tags: ['lab_users', 'always']
+
+# -------------------------------------------------------------------------
+# Users
+# -------------------------------------------------------------------------
+- name: Ensure student accounts exist
+  ansible.builtin.user:
+    name: "{{ student_prefix }}{{ item }}"
+    state: present
+    shell: /bin/bash
+    create_home: true
+    password: "{{ lab_users_password | password_hash('sha512') if lab_users_password | length > 0 else '!' }}"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'provision_users', 'setup_env']
+
+- name: Configure passwordless sudo for students
+  ansible.builtin.lineinfile:
+    path: "/etc/sudoers.d/{{ student_prefix }}-students"
+    create: true
+    owner: root
+    group: root
+    mode: "0440"
+    line: "{{ student_prefix }}{{ item }} ALL=(ALL) NOPASSWD:ALL"
+    validate: /usr/sbin/visudo -cf %s
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: lab_users_sudo | bool
+  tags: ['lab_users', 'sudo', 'setup_env']
+
+# -------------------------------------------------------------------------
+# SSH — lab_key for everyone
+# -------------------------------------------------------------------------
+- name: Ensure student .ssh directories exist
+  ansible.builtin.file:
+    path: "/home/{{ student_prefix }}{{ item }}/.ssh"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0700"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'ssh_keys', 'setup_env']
+
+- name: Authorize lab_key for every student
+  ansible.builtin.authorized_key:
+    user: "{{ student_prefix }}{{ item }}"
+    key: "{{ lab_users_lab_key }}"
+    state: present
+    exclusive: false
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'ssh_keys', 'setup_env']
+
+- name: Allow password SSH when lab_users_password is set
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/01-lab-users-passwords.conf
+    content: |
+      # Ansible managed: classroom password login for lab_users
+      PasswordAuthentication yes
+    owner: root
+    group: root
+    mode: "0644"
+  when: lab_users_password | length > 0
+  notify: Restart SSH service
+  tags: ['lab_users', 'sshd_config', 'setup_env']
+
+# -------------------------------------------------------------------------
+# /lab per-student dirs + home output/samples
+# -------------------------------------------------------------------------
+- name: Ensure /lab/tools per-student directories
+  ansible.builtin.file:
+    path: "/lab/tools/{{ student_prefix }}{{ item }}"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'lab_dirs', 'setup_env']
+
+- name: Ensure /lab/class per-student directories
+  ansible.builtin.file:
+    path: "/lab/class/{{ student_prefix }}{{ item }}"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'lab_dirs', 'setup_env']
+
+- name: Ensure student ~/output exists (empty)
+  ansible.builtin.file:
+    path: "/home/{{ student_prefix }}{{ item }}/output"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'home_dirs', 'setup_env']
+
+- name: Ensure student ~/samples/fio exists
+  ansible.builtin.file:
+    path: "/home/{{ student_prefix }}{{ item }}/samples/fio"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'home_dirs', 'samples', 'setup_env']
+
+- name: Ensure student ~/samples/elbencho exists
+  ansible.builtin.file:
+    path: "/home/{{ student_prefix }}{{ item }}/samples/elbencho"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'home_dirs', 'samples', 'setup_env']
+
+- name: Deploy sample fio jobs for students
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/lab_samples/fio/"
+    dest: "/home/{{ student_prefix }}{{ item }}/samples/fio/"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0644"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'samples', 'setup_env']
+
+- name: Deploy sample elbencho jobs for students
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/files/lab_samples/elbencho/"
+    dest: "/home/{{ student_prefix }}{{ item }}/samples/elbencho/"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0755"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'samples', 'setup_env']
+
+# -------------------------------------------------------------------------
+# Shell env from system-tools (common repo on host)
+# -------------------------------------------------------------------------
+- name: Assert system-tools lab env files are present
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ lab_dircolors_src }}"
+    - "{{ lab_bashrc_src }}"
+  register: lab_users_env_stats
+  tags: ['lab_users', 'env_files', 'bashrc', 'setup_env']
+
+- name: Fail if system-tools env sources missing
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+    fail_msg: >-
+      Missing {{ item.item }} — run vast_client (or bootstrap) first so
+      system-tools is cloned under {{ system_tools_root }}.
+  loop: "{{ lab_users_env_stats.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  tags: ['lab_users', 'env_files', 'bashrc', 'setup_env']
+
+- name: Copy .dircolors from system-tools to students
+  ansible.builtin.copy:
+    src: "{{ lab_dircolors_src }}"
+    dest: "/home/{{ student_prefix }}{{ item }}/.dircolors"
+    remote_src: true
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0644"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'env_files', 'setup_env']
+
+- name: Copy bashrc from system-tools to students
+  ansible.builtin.copy:
+    src: "{{ lab_bashrc_src }}"
+    dest: "/home/{{ student_prefix }}{{ item }}/.bashrc"
+    remote_src: true
+    backup: true
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0644"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'bashrc', 'setup_env']
+
+- name: Ensure PATH includes /usr/local/bin for students
+  ansible.builtin.blockinfile:
+    path: "/home/{{ student_prefix }}{{ item }}/.bashrc"
+    marker: "# {mark} lab_users PATH"
+    block: |
+      case ":$PATH:" in
+        *:/usr/local/bin:*) ;;
+        *) export PATH="/usr/local/bin:$PATH" ;;
+      esac
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  tags: ['lab_users', 'bashrc', 'setup_env']
+
+# -------------------------------------------------------------------------
+# Cloud CLIs + Terraform — lab overlay only (not vast_client baseline)
+# -------------------------------------------------------------------------
+- name: Stat cloud SDKs installer from system-tools
+  ansible.builtin.stat:
+    path: "{{ cloud_sdks_installer }}"
+  register: lab_users_cloud_sdks_script
+  when: lab_users_install_cloud_clis | bool
+  tags: ['lab_users', 'cloud_clis', 'setup_env']
+
+- name: Install cloud CLIs and Terraform (system-tools installer)
+  ansible.builtin.command:
+    argv:
+      - bash
+      - "{{ cloud_sdks_installer }}"
+      - --verbose
+  when:
+    - lab_users_install_cloud_clis | bool
+    - lab_users_cloud_sdks_script.stat.exists | default(false)
+  register: lab_users_cloud_sdks
+  failed_when: false
+  changed_when: >-
+    lab_users_cloud_sdks.rc == 0 and
+    ('Installed' in (lab_users_cloud_sdks.stdout | default('')) or
+     'Bootstrapping' in (lab_users_cloud_sdks.stdout | default('')))
+  tags: ['lab_users', 'cloud_clis', 'setup_env']
+
+# -------------------------------------------------------------------------
+# S3 / AWS CLI skeletons
+# -------------------------------------------------------------------------
+- name: Ensure student .aws directory exists
+  ansible.builtin.file:
+    path: "/home/{{ student_prefix }}{{ item }}/.aws"
+    state: directory
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0700"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: include_s3 | bool
+  tags: ['lab_users', 's3_config', 'setup_env']
+
+- name: Install s3cmd skeleton for students
+  ansible.builtin.template:
+    src: s3cfg-basic.j2
+    dest: "/home/{{ student_prefix }}{{ item }}/.s3cfg"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0600"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: include_s3 | bool
+  tags: ['lab_users', 's3_config', 'setup_env']
+
+- name: Install s3cmd example for students
+  ansible.builtin.copy:
+    src: s3cfg-example
+    dest: "/home/{{ student_prefix }}{{ item }}/s3cfg-example"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0644"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: include_s3 | bool
+  tags: ['lab_users', 's3_config', 'setup_env']
+
+- name: Install AWS CLI config skeleton for students
+  ansible.builtin.template:
+    src: aws_config.j2
+    dest: "/home/{{ student_prefix }}{{ item }}/.aws/config"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0600"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: include_s3 | bool
+  tags: ['lab_users', 's3_config', 'aws_config', 'setup_env']
+
+- name: Install AWS CLI credentials skeleton for students
+  ansible.builtin.template:
+    src: aws_credentials.j2
+    dest: "/home/{{ student_prefix }}{{ item }}/.aws/credentials"
+    owner: "{{ student_prefix }}{{ item }}"
+    group: "{{ student_prefix }}{{ item }}"
+    mode: "0600"
+  with_sequence: start=1 end="{{ num_students }}" format=%02d
+  when: include_s3 | bool
+  tags: ['lab_users', 's3_config', 'aws_config', 'setup_env']

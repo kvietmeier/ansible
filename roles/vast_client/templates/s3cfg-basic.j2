@@ -1,0 +1,7 @@
+[default]
+access_key =
+secret_key =
+host_base = {{ s3_endpoint }}
+host_bucket = {{ s3_endpoint }}
+use_https = {{ 'true' if s3_use_https | bool else 'false' }}
+check_ssl_certificate = False

@@ -5,20 +5,31 @@
 # =============================================================================
 
 # -----------------------------------------------------------------------------
-# USER & IDENTITY CONFIGURATION
+# USER & IDENTITY (baseline one-operator)
 # -----------------------------------------------------------------------------
 base_user: 'strata'
-user_prefix: 'strata'
-default_lab_password: 'Ge2Sb2Te5'
-num_user: '10'
 
 # -----------------------------------------------------------------------------
-# LAB ENVIRONMENT & STORAGE
+# LAB USERS OVERLAY (optional — roles/lab_users)
 # -----------------------------------------------------------------------------
-vast_mgmt_ip: "10.0.0.10" # Override this in your inventory per cluster if needed
+student_prefix: 'lab'
+num_students: 10
+lab_users_sudo: true
+# REQUIRED when running --tags lab_users (do not commit a real key here):
+# lab_users_lab_key: "ssh-ed25519 AAAA... instructor@lab"
+lab_users_password: ""
 
-# Tool repos cloned to /home/{{ base_user }}/tools/ (matches cloud-init layout).
-# Old monolith kvietmeier/scripts.git was split into these repos.
+# -----------------------------------------------------------------------------
+# STORAGE CLIENT (roles/vast_client) — standard build
+# -----------------------------------------------------------------------------
+include_nfs: true
+include_s3: true
+s3_endpoint: "s3.example.com"
+s3_use_https: false
+
+vast_mgmt_ip: "10.0.0.10" # Override per cluster in inventory if needed
+
+# Tool repos cloned to /home/{{ base_user }}/tools/
 tools_repos:
   - name: sys-perf-tools
     url: "https://github.com/kvietmeier/sys-perf-tools.git"
@@ -28,19 +39,11 @@ tools_repos:
     version: main
 
 # -----------------------------------------------------------------------------
-# SSH MESH (roles/ssh_mesh) — training labs / Linux clustering
+# SSH MESH (roles/ssh_mesh)
 # -----------------------------------------------------------------------------
-# Extra known_hosts targets (second NIC). Do not add BMC/IPMI addresses.
 # ssh_mesh_extra_hosts: []
 
-# -----------------------------------------------------------------------------
-# LAB ARCHITECTURE TOGGLES
-# -----------------------------------------------------------------------------
-# Set to 'true' to provision /mount/vast/strata01 through strata10
-create_individual_user_mounts: false
-
 # Convention: VAST mounts live under /mount/vast (never /mnt/vast).
-# fio-jobs profiles default to /mount/vast/fio as the work directory.
 vast_shared_directories:
   - /mount/vast/gns-dst
   - /mount/vast/gns-src

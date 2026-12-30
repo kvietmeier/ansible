@@ -16,7 +16,8 @@ idempotent — a later full playbook run rolls over already-satisfied packages.
 |-------|------|
 | Terraform + cloud-init | VM birth when you control user-data |
 | **bootstrap** (this role) | Same day-0 path via Ansible (OOB / CI VMs) |
-| vast_client | Lab users, `/mount/vast` dirs, S3 cfg, refresh tools |
+| vast_client | Baseline storage client platform (`/mount/vast`, `/lab`, NFS+S3) |
+| lab_users | Optional overlay for multi-user lab/training |
 | vast_nfs | VAST NFS kernel driver install |
 
 ## Platforms
